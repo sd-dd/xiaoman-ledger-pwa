@@ -1,0 +1,52 @@
+{
+  "id": "./",
+  "name": "小满账本 · 把日子记清楚",
+  "short_name": "小满账本",
+  "description": "一个安静、清楚、离线可用的个人记账软件。收入、支出、转账、预算、统计和备份，都在你自己的手机里。",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#f2eee5",
+  "theme_color": "#183a32",
+  "categories": ["finance", "productivity"],
+  "icons": [
+    {
+      "src": "assets/pwa-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/pwa-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/pwa-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "screenshots/01-dashboard.png",
+      "sizes": "2025x1879",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "概览：本月结余、账户、支出构成与每日支出"
+    },
+    {
+      "src": "screenshots/20-mobile-dashboard.png",
+      "sizes": "780x4882",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "手机端概览"
+    }
+  ]
+}
