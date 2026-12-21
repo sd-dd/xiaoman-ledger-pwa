@@ -170,7 +170,7 @@
       return true;
     }).sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || '').localeCompare(a.createdAt || ''));
   }
-  function txnItemHTML(t) {
+  function txnItemHTML(t, ui) {
     let c, title, meta;
     if (t.type === 'transfer') {
       c = { icon: '⇄', color: '#6f84a1' };
@@ -181,8 +181,17 @@
       title = t.note || c.name;
       meta = `<span>${esc(c.name)}</span><span>·</span><span>${esc(accById(t.accountId)?.name || '—')}</span>`;
     }
-    const amt = t.type === 'expense' ? `<span class="txn-amt expense">−${money(t.amount)}</span>` : t.type === 'income' ? `<span class="txn-amt income">+${money(t.amount)}</span>` : `<span class="txn-amt transfer">${money(t.amount)}</span>`;
-    return `<div class="txn-item" data-action="edit-transaction" data-id="${esc(t.id)}" tabindex="0" role="button" aria-label="编辑 ${esc(title)}">
+    const amtCls = t.type === 'expense' ? 'expense' : t.type === 'income' ? 'income' : 'transfer';
+    const editingAmt = !!(ui && ui.amountEdit && ui.amountEdit.id === t.id);
+    let amt;
+    if (editingAmt) {
+      amt = `<input id="quickAmountInput" class="quick-amount-input ${amtCls}" type="text" inputmode="none" autocomplete="off" spellcheck="false" value="${esc(ui.amountEdit.value)}" aria-label="修改金额（快捷）">`;
+    } else {
+      const sign = t.type === 'expense' ? '−' : t.type === 'income' ? '+' : '';
+      const typeName = t.type === 'expense' ? '支出' : t.type === 'income' ? '收入' : '转账';
+      amt = `<button type="button" class="txn-amt quick-amt ${amtCls}" data-action="quick-amount" data-id="${esc(t.id)}" title="点金额快速改数" aria-label="${esc(typeName)} ${money(t.amount)} 元，点击快速修改">${sign}${money(t.amount)}<svg class="amt-pen" aria-hidden="true"><use href="#i-edit"></use></svg></button>`;
+    }
+    return `<div class="txn-item${editingAmt ? ' editing-amount' : ''}" data-action="edit-transaction" data-id="${esc(t.id)}" tabindex="0" role="button" aria-label="编辑 ${esc(title)}">
       ${catIconHTML(c)}<div class="txn-main"><b>${esc(title)}</b><div class="txn-meta">${meta}</div></div>
       <div class="txn-right">${amt}<div class="row-actions"><button class="icon-btn" data-action="edit-transaction" data-id="${esc(t.id)}" title="编辑" aria-label="编辑"><svg><use href="#i-edit"></use></svg></button><button class="icon-btn del" data-action="delete-transaction" data-id="${esc(t.id)}" title="删除" aria-label="删除"><svg><use href="#i-trash"></use></svg></button></div></div></div>`;
   }
@@ -195,7 +204,7 @@
     for (const t of list) { if (!groups.has(t.date)) groups.set(t.date, []); groups.get(t.date).push(t); }
     return `<div class="txn-groups">${[...groups.entries()].map(([date, items]) => {
       let exp = 0, inc = 0; items.forEach((t) => { if (t.type === 'expense') exp += t.amount; else if (t.type === 'income') inc += t.amount; });
-      return `<section class="card txn-group"><div class="txn-day-head"><span><b>${esc(dayHeadCN(date))}</b></span><span>${inc ? `收入 ${money(inc)}` : ''}${inc && exp ? ' · ' : ''}${exp ? `支出 ${money(exp)}` : ''}${!inc && !exp ? '仅转账' : ''}</span></div>${items.map(txnItemHTML).join('')}</section>`;
+      return `<section class="card txn-group"><div class="txn-day-head"><span><b>${esc(dayHeadCN(date))}</b></span><span>${inc ? `收入 ${money(inc)}` : ''}${inc && exp ? ' · ' : ''}${exp ? `支出 ${money(exp)}` : ''}${!inc && !exp ? '仅转账' : ''}</span></div>${items.map((t) => txnItemHTML(t, ui)).join('')}</section>`;
     }).join('')}</div>`;
   }
   function txnSummaryHTML(list) {
@@ -213,6 +222,7 @@
         <select class="select" id="txnFilterAccount" aria-label="按账户筛选"><option value="all">全部账户</option>${X.getState().accounts.map((a) => `<option value="${esc(a.id)}" ${ui.txnAccount === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>
         <select class="select" id="txnFilterCategory" aria-label="按分类筛选"><option value="all">全部分类</option><option value="__none__" ${ui.txnCategory === '__none__' ? 'selected' : ''}>转账 / 未分类</option>${catOptions.map((c) => `<option value="${esc(c.id)}" ${ui.txnCategory === c.id ? 'selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}</select>
       </div>
+      <div class="quick-tip" aria-hidden="true"><svg><use href="#i-edit"></use></svg><span>小技巧：点流水金额可以直接改数，不用打开整笔流水</span></div>
       <div id="txnListWrap">${txnGroupsHTML(list, ui)}</div>`;
   }
 

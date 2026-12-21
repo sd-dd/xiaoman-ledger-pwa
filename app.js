@@ -18,7 +18,7 @@
     view: 'dashboard', month: currentMonth(),
     txnType: 'all', txnAccount: 'all', txnCategory: 'all', txnQuery: '',
     editingTxnId: null, txnDraft: null, editingAccountId: null, accountDraft: null,
-    categoryDraft: null, pendingConfirm: null, pendingImport: null, pendingWechat: null,
+    categoryDraft: null, pendingConfirm: null, pendingImport: null, pendingWechat: null, amountEdit: null,
   };
   function commit() { state = X.getState(); X.saveState(); }
   function replaceState(next) { state = next; X.setState(state); X.saveState(); }
@@ -96,14 +96,148 @@
     root.style.animation = 'none'; void root.offsetWidth; root.style.animation = '';
     if (ui.view === 'transactions') { const s = $('#txnSearch'); if (s) s.value = ui.txnQuery; }
   }
-  function go(view) { if (!VIEW_META[view]) return; ui.view = view; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
-  function setMonth(ym) { if (!/^\d{4}-\d{2}$/.test(ym || '')) return; ui.month = ym; render(); }
+  function go(view) { if (ui.amountEdit) cancelQuickAmount(); if (!VIEW_META[view]) return; ui.view = view; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  function setMonth(ym) { if (!/^\d{4}-\d{2}$/.test(ym || '')) return; if (ui.amountEdit) cancelQuickAmount(); ui.month = ym; render(); }
 
   function refreshTransactions() {
     const list = V.filteredTxns(ui);
     const wrap = $('#txnListWrap'); const sum = $('#txnSummary');
     if (wrap) wrap.innerHTML = V.txnGroupsHTML(list, ui);
     if (sum) sum.innerHTML = V.txnSummaryHTML(list);
+  }
+
+  /* ======================================================================
+     QUICK AMOUNT EDIT — tap an amount in the ledger, use the bottom keypad
+     ====================================================================== */
+  function sanitizeQuickAmount(raw) {
+    let s = String(raw == null ? '' : raw);
+    if (s === '') return '';
+    if (s[0] === '.') s = '0' + s;
+    const dot = s.indexOf('.');
+    let intPart = dot >= 0 ? s.slice(0, dot) : s;
+    let decPart = dot >= 0 ? s.slice(dot + 1).replace(/[^\d]/g, '').slice(0, 2) : null;
+    intPart = intPart.replace(/[^\d]/g, '').replace(/^0+(?=\d)/, '');
+    if (intPart.length > 8) return null;
+    let out = (intPart || (dot >= 0 ? '0' : '')) + (dot >= 0 ? '.' + decPart : '');
+    if (out === '' || out === '.') return '';
+    if (Number(out) > 99999999) return null;
+    return out;
+  }
+
+  function startQuickAmount(id) {
+    const t = state.transactions.find((x) => x.id === id); if (!t) return;
+    if (ui.amountEdit && ui.amountEdit.id === id) return;
+    ui.amountEdit = { id, value: String(t.amount), original: t.amount, fresh: true };
+    document.body.classList.add('quick-editing');
+    refreshTransactions();
+    renderQuickAmount();
+    requestAnimationFrame(() => {
+      const row = Array.from(document.querySelectorAll('.txn-item')).find((el) => el.dataset.id === id);
+      if (row) { try { row.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { row.scrollIntoView(); } }
+      const inp = $('#quickAmountInput');
+      if (inp) { try { inp.focus({ preventScroll: true }); inp.select && inp.select(); } catch (e) { /* ignore */ } }
+    });
+  }
+
+  function renderQuickAmount() {
+    const ed = ui.amountEdit; const root = $('#quickAmountRoot');
+    if (!root) return;
+    if (!ed) { root.innerHTML = ''; return; }
+    const t = state.transactions.find((x) => x.id === ed.id);
+    if (!t) { root.innerHTML = ''; return; }
+    let c, title;
+    if (t.type === 'transfer') {
+      c = { name: '转账', icon: '⇄' }; title = t.note || '账户转账';
+    } else {
+      c = catById(t.categoryId) || { name: '未分类', icon: '🧾' }; title = t.note || c.name;
+    }
+    const keys = [
+      ['7', '7', ''], ['8', '8', ''], ['9', '9', ''], ['back', '⌫', ' qa-fn qa-back'],
+      ['4', '4', ''], ['5', '5', ''], ['6', '6', ''], ['clear', '清空', ' qa-fn qa-clear'],
+      ['1', '1', ''], ['2', '2', ''], ['3', '3', ''], ['done', '完成', ' qa-done'],
+      ['.', '.', ' qa-dot'], ['0', '0', ''], ['00', '00', ' qa-zero-zero'],
+    ];
+    const keyHTML = keys.map(([key, label, extra]) => `<button type="button" class="qa-key${extra}" data-action="quick-key" data-key="${key}" aria-label="${key === 'back' ? '退格' : key === 'clear' ? '清空' : key === 'done' ? '完成并保存' : '输入 ' + label}">${label}</button>`).join('');
+    root.innerHTML = `<div class="qa-layer">
+      <div class="qa-backdrop" data-action="quick-amount-cancel" aria-hidden="true"></div>
+      <section class="qa-sheet" role="dialog" aria-modal="true" aria-label="快捷修改金额">
+        <div class="qa-head">
+          <div class="qa-who"><span class="qa-kicker">快捷改金额</span><div class="qa-title"><b>${esc(title)}</b><span>${esc(c.name)} · ${esc(dateCN(t.date))}</span></div></div>
+          <button type="button" class="qa-cancel" data-action="quick-amount-cancel">取消</button>
+        </div>
+        <p class="qa-note">直接输入新金额，点「完成」保存；点空白处也可以取消。</p>
+        <div class="qa-keys" role="group" aria-label="金额数字键盘">${keyHTML}</div>
+        <div class="qa-foot"><span>原金额 ¥${money(t.amount)}</span><span class="qa-kbd">键盘：Enter 完成 · Esc 取消</span></div>
+      </section>
+    </div>`;
+  }
+
+  function quickAmountKey(key) {
+    const ed = ui.amountEdit; if (!ed) return;
+    if (key === 'done') { confirmQuickAmount(); return; }
+    let v = ed.value;
+    const fresh = !!ed.fresh;
+    if (fresh && (key === 'back' || key === 'clear')) v = '';
+    else if (fresh && (key === '.' || key === '00' || /^\d$/.test(key))) v = '';
+    ed.fresh = false;
+    if (key === 'back') v = v.slice(0, -1);
+    else if (key === 'clear') v = '';
+    else if (key === '.') { if (!v.includes('.')) v = (v === '' ? '0' : v) + '.'; }
+    else if (key === '00') {
+      if (v === '' || v === '0') v = '0';
+      else if (v.includes('.')) {
+        const dec = v.split('.')[1] || '';
+        if (dec.length >= 2) return;
+        v += '0';
+      } else if (v.length <= 6) v += '00';
+      else return;
+    } else if (/^\d$/.test(key)) {
+      if (v.includes('.')) {
+        if ((v.split('.')[1] || '').length >= 2) return;
+        v += key;
+      } else {
+        if (v === '0') v = key;
+        else if (v.length >= 8) return;
+        else v += key;
+      }
+    } else return;
+    const next = sanitizeQuickAmount(v);
+    if (next === null) return;
+    ed.value = next;
+    const inp = $('#quickAmountInput'); if (inp) inp.value = next;
+    const sheet = $('.qa-sheet'); if (sheet) { sheet.classList.remove('qa-bump'); void sheet.offsetWidth; sheet.classList.add('qa-bump'); }
+  }
+
+  function cancelQuickAmount() {
+    if (!ui.amountEdit) return;
+    const id = ui.amountEdit.id;
+    ui.amountEdit = null;
+    document.body.classList.remove('quick-editing');
+    const root = $('#quickAmountRoot'); if (root) root.innerHTML = '';
+    refreshTransactions();
+    const row = Array.from(document.querySelectorAll('.txn-item')).find((el) => el.dataset.id === id);
+    const btn = row && row.querySelector('.quick-amt');
+    if (btn) { try { btn.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+  }
+
+  function confirmQuickAmount() {
+    const ed = ui.amountEdit; if (!ed) return;
+    const amount = round2(Number(ed.value));
+    if (!Number.isFinite(amount) || amount <= 0) { toast('请输入大于 0 的金额', 'err'); const s = $('.qa-sheet'); if (s) { s.classList.remove('qa-shake'); void s.offsetWidth; s.classList.add('qa-shake'); } return; }
+    if (amount > 99999999) { toast('金额有点大，请检查一下', 'err'); return; }
+    const t = state.transactions.find((x) => x.id === ed.id);
+    const id = ed.id;
+    if (!t) { cancelQuickAmount(); return; }
+    ui.amountEdit = null;
+    document.body.classList.remove('quick-editing');
+    const root = $('#quickAmountRoot'); if (root) root.innerHTML = '';
+    if (t.amount === amount) { refreshTransactions(); toast('金额没有变化'); return; }
+    t.amount = amount;
+    commit();
+    refreshTransactions();
+    const row = Array.from(document.querySelectorAll('.txn-item')).find((el) => el.dataset.id === id);
+    if (row) { row.classList.add('amount-saved'); setTimeout(() => row.classList.remove('amount-saved'), 1100); }
+    toast(`金额已改为 ¥${money(amount)}`);
   }
 
   /* ======================================================================
@@ -114,6 +248,7 @@
     return { type, amount: '', date: todayISO(), accountId: state.accounts[0]?.id || '', toAccountId: state.accounts.find((a) => a.id !== state.accounts[0]?.id)?.id || '', categoryId: cats[0]?.id || '', note: '' };
   }
   function openTxnModal(id = null) {
+    if (ui.amountEdit) cancelQuickAmount();
     if (id) {
       const t = state.transactions.find((x) => x.id === id); if (!t) return;
       ui.editingTxnId = id;
@@ -447,6 +582,9 @@
     switch (action) {
       case 'add-transaction': openTxnModal(); break;
       case 'edit-transaction': if (el.dataset.id) openTxnModal(el.dataset.id); break;
+      case 'quick-amount': if (el.dataset.id) startQuickAmount(el.dataset.id); break;
+      case 'quick-key': quickAmountKey(el.dataset.key); break;
+      case 'quick-amount-cancel': cancelQuickAmount(); break;
       case 'delete-transaction': {
         const id = el.dataset.id; const t = state.transactions.find((x) => x.id === id); if (!t) break;
         confirmDialog({ title: '删除这笔流水？', message: `将删除 <b>${esc(t.note || catById(t.categoryId)?.name || '这笔记录')}</b>（${money(t.amount)}，${esc(dateCN(t.date))}）。删除后不可恢复。`, confirmText: '删除', danger: true, action: () => { state.transactions = state.transactions.filter((x) => x.id !== id); commit(); closeModal(); render(); toast('流水已删除'); } });
@@ -543,6 +681,15 @@
     if (t.id === 'acctType' && ui.accountDraft) ui.accountDraft.type = t.value;
   });
   document.addEventListener('keydown', (e) => {
+    if (ui.amountEdit) {
+      if (e.key === 'Escape') { e.preventDefault(); cancelQuickAmount(); return; }
+      if (e.key === 'Enter') { e.preventDefault(); confirmQuickAmount(); return; }
+      if (e.key === 'Backspace') { e.preventDefault(); quickAmountKey('back'); return; }
+      if (e.key === 'Delete') { e.preventDefault(); quickAmountKey('clear'); return; }
+      if (/^\d$/.test(e.key)) { e.preventDefault(); quickAmountKey(e.key); return; }
+      if (e.key === '.' || e.key === ',') { e.preventDefault(); quickAmountKey('.'); return; }
+      return;
+    }
     const tag = (e.target.tagName || '').toLowerCase();
     const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
     if (e.key === 'Escape') { if (!$('#modalRoot').hidden) { e.preventDefault(); closeModal(); } return; }
@@ -554,7 +701,7 @@
   });
 
   /* debug/test hook */
-  window.__xiaoman = { getState: () => JSON.parse(JSON.stringify(state)), getUI: () => ({ ...ui }), openTxnModal, openAccountModal, openBudgetModal, openCategoryModal, render, go, setMonth, toast };
+  window.__xiaoman = { getState: () => JSON.parse(JSON.stringify(state)), getUI: () => ({ ...ui }), openTxnModal, openAccountModal, openBudgetModal, openCategoryModal, render, go, setMonth, toast, startQuickAmount, confirmQuickAmount, cancelQuickAmount };
 
   /* PWA：在 https / localhost 下注册 service worker，让主屏幕图标离线也能打开 */
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {

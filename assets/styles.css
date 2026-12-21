@@ -567,6 +567,67 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   .data-actions { grid-template-columns: 1fr; }
 }
 
+/* ---------- Quick amount edit (tap an amount in the ledger) ---------- */
+.quick-tip { display: flex; align-items: center; gap: 6px; margin: -6px 4px 10px; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
+.quick-tip svg { width: 12px; height: 12px; opacity: .7; }
+.txn-amt.quick-amt { display: inline-flex; align-items: center; gap: 4px; padding: 4px 5px 4px 6px; margin: -4px -3px; border: 0; border-radius: 9px; background: transparent; font-family: var(--serif); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; transition: background .15s, box-shadow .15s; }
+.txn-amt.quick-amt:hover { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+.txn-amt.quick-amt:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.txn-amt.quick-amt .amt-pen { width: 11px; height: 11px; opacity: .38; stroke-width: 2; }
+.txn-item.editing-amount { position: relative; z-index: 133; background: var(--surface); border-bottom-color: transparent; border-radius: 14px; margin: 6px 8px; padding: 10px 12px; box-shadow: 0 14px 34px -14px rgba(16, 32, 26, .38), 0 0 0 1px var(--line); }
+.txn-item.editing-amount:hover { background: var(--surface); }
+.txn-item.editing-amount .row-actions { display: none; }
+.txn-item.editing-amount .cat-ic { width: 36px; height: 36px; font-size: 17px; }
+.quick-amount-input { width: 112px; height: 38px; padding: 2px 8px; border: 1.5px solid var(--pine); border-radius: 10px; background: #fff; text-align: right; font-family: var(--serif); font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); outline: none; box-shadow: 0 0 0 3px rgba(229, 178, 93, .34); }
+.quick-amount-input.income { color: var(--income); }
+.quick-amount-input.transfer { color: var(--transfer); }
+.txn-item.amount-saved { animation: amountSaved 1s ease both; }
+@keyframes amountSaved { 0% { background: var(--gold-soft); } 100% { background: transparent; } }
+#quickAmountRoot { position: relative; z-index: 130; }
+.qa-layer { position: fixed; inset: 0; z-index: 130; }
+.qa-backdrop { position: absolute; inset: 0; background: rgba(16, 32, 27, .34); animation: qaFade .18s ease both; }
+.qa-sheet { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); width: min(440px, calc(100vw - 24px)); background: var(--surface); border: 1px solid var(--line); border-radius: 24px; padding: 16px 16px 12px; box-shadow: 0 28px 70px -18px rgba(8, 26, 21, .55), 0 4px 14px rgba(8, 26, 21, .08); animation: qaIn .22s cubic-bezier(.22, 1, .36, 1) both; }
+.qa-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 0 3px; }
+.qa-kicker { display: block; font-size: 9.5px; font-weight: 700; letter-spacing: .14em; color: var(--gold); line-height: 1.4; }
+.qa-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; margin-top: 1px; }
+.qa-title b { font-family: var(--serif); font-size: 16px; font-weight: 700; color: var(--ink); line-height: 1.35; }
+.qa-title span { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.qa-cancel { border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-soft); border-radius: 999px; padding: 6px 13px; font-size: 12px; font-weight: 600; flex: 0 0 auto; }
+.qa-cancel:hover { background: var(--bg-deep); }
+.qa-note { margin: 6px 3px 11px; font-size: 11.2px; color: var(--muted); line-height: 1.45; }
+.qa-keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.qa-key { height: 52px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); color: var(--ink); font-family: var(--serif); font-size: 22px; font-weight: 700; line-height: 1; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 0 rgba(38, 47, 38, .04); transition: transform .08s, background .12s; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.qa-key:hover { background: var(--gold-soft); }
+.qa-key:active { transform: scale(.96); background: var(--gold-soft); }
+.qa-key.qa-fn { font-family: var(--sans); font-size: 15px; font-weight: 600; color: var(--ink-soft); }
+.qa-key.qa-back { font-family: var(--sans); font-size: 22px; }
+.qa-key.qa-clear { font-size: 12.5px; color: var(--muted); }
+.qa-key.qa-dot { font-family: var(--sans); font-size: 26px; }
+.qa-key.qa-zero-zero { font-size: 20px; }
+.qa-key.qa-done { grid-column: 4; grid-row: 3 / span 2; height: auto; background: var(--pine); color: #fff8ea; border-color: var(--pine); font-family: var(--sans); font-size: 16px; letter-spacing: .08em; box-shadow: 0 10px 20px -10px rgba(24, 58, 50, .6); }
+.qa-key.qa-done:hover { background: var(--pine-2); }
+.qa-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 9px 3px 0; font-size: 10.5px; color: var(--muted); }
+.qa-kbd { font-size: 10px; opacity: .8; }
+.qa-bump .qa-keys { animation: qaBump .16s ease; }
+@keyframes qaBump { 0% { transform: scale(1); } 50% { transform: scale(.992); } 100% { transform: scale(1); } }
+.qa-shake { animation: qaShake .32s ease; }
+@keyframes qaShake { 0%, 100% { transform: translateX(-50%); } 25% { transform: translateX(calc(-50% - 7px)); } 75% { transform: translateX(calc(-50% + 7px)); } }
+@keyframes qaFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes qaIn { from { opacity: 0; transform: translate(-50%, 18px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@media (max-width: 720px) {
+  .qa-sheet { left: 0; right: 0; bottom: 0; transform: none; width: 100%; border-radius: 24px 24px 0 0; border-left: 0; border-right: 0; border-bottom: 0; padding: 14px 14px calc(10px + env(safe-area-inset-bottom)); animation: qaInMobile .22s cubic-bezier(.22, 1, .36, 1) both; }
+  .qa-shake { animation: qaShakeMobile .32s ease; }
+  .quick-amount-input { width: 104px; height: 36px; font-size: 18px; padding: 2px 7px; }
+  .txn-item.editing-amount { margin: 5px 6px; padding: 9px 10px; }
+  .qa-key { height: 50px; border-radius: 13px; }
+  .qa-kbd { display: none; }
+  .quick-tip { margin-top: -6px; margin-bottom: 9px; font-size: 10.8px; }
+  .txn-amt.quick-amt { font-size: 14px; gap: 3px; padding: 4px 4px 4px 5px; }
+  .txn-amt.quick-amt .amt-pen { width: 10px; height: 10px; }
+}
+@keyframes qaInMobile { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@keyframes qaShakeMobile { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-7px); } 75% { transform: translateX(7px); } }
+
 @media print {
   .sidebar, .topbar-actions, .mobile-nav, .demo-banner { display: none !important; }
   .app-shell { display: block; }

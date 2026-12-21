@@ -6,7 +6,7 @@
   'use strict';
 
   const STORAGE_KEY = 'xiaoman_ledger_v1';
-  const APP_VERSION = 1.3;
+  const APP_VERSION = 1.4;
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const uid = (prefix = 'id') => `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
