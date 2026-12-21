@@ -107,36 +107,102 @@
   }
 
   /* ======================================================================
-     QUICK AMOUNT EDIT — tap an amount in the ledger, use the bottom keypad
+     QUICK AMOUNT EDIT — tap an amount; use + / - and adjust the date too
      ====================================================================== */
-  function sanitizeQuickAmount(raw) {
-    let s = String(raw == null ? '' : raw);
-    if (s === '') return '';
-    if (s[0] === '.') s = '0' + s;
-    const dot = s.indexOf('.');
-    let intPart = dot >= 0 ? s.slice(0, dot) : s;
-    let decPart = dot >= 0 ? s.slice(dot + 1).replace(/[^\d]/g, '').slice(0, 2) : null;
-    intPart = intPart.replace(/[^\d]/g, '').replace(/^0+(?=\d)/, '');
-    if (intPart.length > 8) return null;
-    let out = (intPart || (dot >= 0 ? '0' : '')) + (dot >= 0 ? '.' + decPart : '');
-    if (out === '' || out === '.') return '';
-    if (Number(out) > 99999999) return null;
-    return out;
+  const QUICK_MAX = 99999999;
+  const MAX_TERM_DIGITS = 8;
+
+  function evaluateQuickExpr(expr) {
+    const s = String(expr == null ? '' : expr).trim();
+    if (!s || s === '.') return { error: '请输入大于 0 的金额' };
+    if (/[+\-]$/.test(s)) return { error: '请把算式写完整' };
+    if (!/^\d+(\.\d{0,2})?([+\-]\d+(\.\d{0,2})?)*$/.test(s)) return { error: '请输入正确的金额或算式' };
+    const tokens = s.split(/([+\-])/);
+    let cents = 0, sign = 1;
+    for (const tok of tokens) {
+      if (tok === '+') { sign = 1; continue; }
+      if (tok === '-') { sign = -1; continue; }
+      const c = Math.round(Number(tok) * 100);
+      if (!Number.isFinite(c)) return { error: '请输入正确的金额或算式' };
+      cents += sign * c;
+    }
+    if (cents <= 0) return { error: '计算结果需大于 0，请检查' };
+    if (cents > QUICK_MAX * 100) return { error: '金额有点大，请检查一下' };
+    return { amount: cents / 100 };
+  }
+
+  function revealQuickRow(id, smooth = true) {
+    const row = Array.from(document.querySelectorAll('.txn-item')).find((el) => el.dataset.id === id);
+    if (row) {
+      const sheet = document.querySelector('.qa-sheet');
+      const vh = window.innerHeight || document.documentElement.clientHeight || 800;
+      const rr = row.getBoundingClientRect();
+      // Centre the row in the free area ABOVE the bottom sheet, not in the full viewport.
+      const freeBottom = sheet ? Math.max(0, Math.min(vh, sheet.getBoundingClientRect().top - 12)) : vh;
+      const targetY = freeBottom / 2;
+      const delta = (rr.top + rr.height / 2) - targetY;
+      if (Math.abs(delta) > 6) {
+        try { window.scrollBy({ top: delta, behavior: smooth ? 'smooth' : 'auto' }); }
+        catch (e) { window.scrollBy(0, delta); }
+      }
+    }
+    return row;
   }
 
   function startQuickAmount(id) {
     const t = state.transactions.find((x) => x.id === id); if (!t) return;
     if (ui.amountEdit && ui.amountEdit.id === id) return;
-    ui.amountEdit = { id, value: String(t.amount), original: t.amount, fresh: true };
+    ui.amountEdit = {
+      id, value: String(t.amount), original: t.amount, fresh: true,
+      date: t.date, origDate: t.date, dateOpen: false, calMonth: t.date.slice(0, 7),
+    };
     document.body.classList.add('quick-editing');
     refreshTransactions();
     renderQuickAmount();
     requestAnimationFrame(() => {
-      const row = Array.from(document.querySelectorAll('.txn-item')).find((el) => el.dataset.id === id);
-      if (row) { try { row.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { row.scrollIntoView(); } }
+      revealQuickRow(id);
       const inp = $('#quickAmountInput');
       if (inp) { try { inp.focus({ preventScroll: true }); inp.select && inp.select(); } catch (e) { /* ignore */ } }
     });
+  }
+
+  function updateQuickCalc() {
+    const ed = ui.amountEdit; const el = $('#qaCalc');
+    if (!ed || !el) return;
+    const v = String(ed.value || '');
+    if (!/[+\-]/.test(v)) { el.textContent = ''; el.className = 'qa-calc'; return; }
+    if (/[+\-]$/.test(v)) { el.textContent = '继续输入…'; el.className = 'qa-calc pending'; return; }
+    const ev = evaluateQuickExpr(v);
+    if (ev.error) { el.textContent = ev.error; el.className = 'qa-calc err'; }
+    else { el.textContent = '= ' + money(ev.amount); el.className = 'qa-calc ok'; }
+  }
+
+  function quickDatePanelHTML(ed) {
+    const parts = String(ed.calMonth || ed.date).split('-').map(Number);
+    const y = parts[0], m = parts[1];
+    const first = new Date(y, m - 1, 1);
+    const offset = (first.getDay() + 6) % 7; // Monday first
+    const days = new Date(y, m, 0).getDate();
+    const today = todayISO();
+    const cells = [];
+    for (let i = 0; i < offset; i++) cells.push('<span class="qa-cal-empty" aria-hidden="true"></span>');
+    for (let d = 1; d <= days; d++) {
+      const ds = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const cls = ['qa-cal-day', ds === ed.date ? 'selected' : '', ds === today ? 'today' : ''].filter(Boolean).join(' ');
+      cells.push(`<button type="button" class="${cls}" data-action="quick-date-pick" data-date="${ds}" aria-label="${y}年${m}月${d}日${ds === ed.date ? '（已选）' : ''}">${d}</button>`);
+    }
+    while (cells.length < 42) cells.push('<span class="qa-cal-empty" aria-hidden="true"></span>');
+    return `<div class="qa-datepanel">
+      <div class="qa-datebar"><div class="qa-dateselected">已选 <b>${esc(ed.date.replace(/-/g, '/'))}</b><span> · 选好后回到键盘点「完成」一起保存</span></div></div>
+      <div class="qa-cal-navrow">
+        <button type="button" class="qa-cal-nav" data-action="quick-cal-prev" aria-label="上个月">‹</button>
+        <b class="qa-cal-title">${y} 年 ${m} 月</b>
+        <button type="button" class="qa-cal-nav" data-action="quick-cal-next" aria-label="下个月">›</button>
+      </div>
+      <div class="qa-cal-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+      <div class="qa-cal-grid">${cells.join('')}</div>
+      <div class="qa-date-actions"><button type="button" class="qa-cal-back" data-action="quick-date-back">‹ 返回键盘</button><button type="button" class="qa-cal-today" data-action="quick-date-today">回到今天</button></div>
+    </div>`;
   }
 
   function renderQuickAmount() {
@@ -151,61 +217,109 @@
     } else {
       c = catById(t.categoryId) || { name: '未分类', icon: '🧾' }; title = t.note || c.name;
     }
+    const dateChanged = ed.date !== t.date;
     const keys = [
-      ['7', '7', ''], ['8', '8', ''], ['9', '9', ''], ['back', '⌫', ' qa-fn qa-back'],
-      ['4', '4', ''], ['5', '5', ''], ['6', '6', ''], ['clear', '清空', ' qa-fn qa-clear'],
-      ['1', '1', ''], ['2', '2', ''], ['3', '3', ''], ['done', '完成', ' qa-done'],
-      ['.', '.', ' qa-dot'], ['0', '0', ''], ['00', '00', ' qa-zero-zero'],
+      ['7', '7', ''], ['8', '8', ''], ['9', '9', ''], ['date', '', ' qa-date' + (dateChanged ? ' changed' : '')],
+      ['4', '4', ''], ['5', '5', ''], ['6', '6', ''], ['+', '+', ' qa-op'],
+      ['1', '1', ''], ['2', '2', ''], ['3', '3', ''], ['-', '-', ' qa-op'],
+      ['.', '.', ' qa-dot'], ['0', '0', ''], ['back', '⌫', ' qa-fn qa-back'], ['done', '完成', ' qa-done'],
     ];
-    const keyHTML = keys.map(([key, label, extra]) => `<button type="button" class="qa-key${extra}" data-action="quick-key" data-key="${key}" aria-label="${key === 'back' ? '退格' : key === 'clear' ? '清空' : key === 'done' ? '完成并保存' : '输入 ' + label}">${label}</button>`).join('');
+    const keyHTML = keys.map(([key, label, extra]) => {
+      if (key === 'date') return `<button type="button" class="qa-key qa-date${dateChanged ? ' changed' : ''}" data-action="quick-date-open" aria-label="调整日期，当前 ${esc(ed.date)}" title="点这里调整日期">${esc(ed.date.replace(/-/g, '/'))}</button>`;
+      const aria = key === 'back' ? '退格' : key === 'done' ? '完成并保存' : key === '+' ? '加' : key === '-' ? '减' : '输入 ' + label;
+      return `<button type="button" class="qa-key${extra}" data-action="quick-key" data-key="${key}" aria-label="${aria}">${label}</button>`;
+    }).join('');
+    const calcHTML = ed.dateOpen ? quickDatePanelHTML(ed) : `<p class="qa-note">直接输入新金额或算式（如 20.4+5），点「完成」保存；日期可按右上角调整。</p>
+        <div class="qa-keys" role="group" aria-label="金额与算式键盘">${keyHTML}</div>`;
     root.innerHTML = `<div class="qa-layer">
       <div class="qa-backdrop" data-action="quick-amount-cancel" aria-hidden="true"></div>
-      <section class="qa-sheet" role="dialog" aria-modal="true" aria-label="快捷修改金额">
+      <section class="qa-sheet${ed.dateOpen ? ' date-open' : ''}" role="dialog" aria-modal="true" aria-label="快捷修改金额与日期">
         <div class="qa-head">
-          <div class="qa-who"><span class="qa-kicker">快捷改金额</span><div class="qa-title"><b>${esc(title)}</b><span>${esc(c.name)} · ${esc(dateCN(t.date))}</span></div></div>
-          <button type="button" class="qa-cancel" data-action="quick-amount-cancel">取消</button>
+          <div class="qa-who"><span class="qa-kicker">${ed.dateOpen ? '调整日期' : '快捷改金额'}</span><div class="qa-title"><b>${esc(title)}</b><span>${esc(c.name)} · ${esc(dateCN(ed.date))}</span></div></div>
+          <div class="qa-head-actions">${ed.dateOpen ? '' : '<button type="button" class="qa-mini" data-action="quick-key" data-key="clear">清空</button>'}<button type="button" class="qa-cancel" data-action="quick-amount-cancel">取消</button></div>
         </div>
-        <p class="qa-note">直接输入新金额，点「完成」保存；点空白处也可以取消。</p>
-        <div class="qa-keys" role="group" aria-label="金额数字键盘">${keyHTML}</div>
-        <div class="qa-foot"><span>原金额 ${money(t.amount)}</span><span class="qa-kbd">键盘：Enter 完成 · Esc 取消</span></div>
+        ${calcHTML}
+        ${ed.dateOpen ? '' : `<div class="qa-foot"><span>原金额 ${money(t.amount)}${dateChanged ? ' · 原日期 ' + esc(t.date.replace(/-/g, '/')) : ''}</span><span class="qa-foot-right"><span id="qaCalc" class="qa-calc"></span><span class="qa-kbd">键盘：数字 / + - · Enter 完成 · Esc 取消</span></span></div>`}
       </section>
     </div>`;
+    updateQuickCalc();
   }
 
   function quickAmountKey(key) {
-    const ed = ui.amountEdit; if (!ed) return;
+    const ed = ui.amountEdit; if (!ed || ed.dateOpen) return;
     if (key === 'done') { confirmQuickAmount(); return; }
-    let v = ed.value;
+    let v = String(ed.value || '');
     const fresh = !!ed.fresh;
-    if (fresh && (key === 'back' || key === 'clear')) v = '';
-    else if (fresh && (key === '.' || key === '00' || /^\d$/.test(key))) v = '';
-    ed.fresh = false;
-    if (key === 'back') v = v.slice(0, -1);
-    else if (key === 'clear') v = '';
-    else if (key === '.') { if (!v.includes('.')) v = (v === '' ? '0' : v) + '.'; }
-    else if (key === '00') {
-      if (v === '' || v === '0') v = '0';
-      else if (v.includes('.')) {
-        const dec = v.split('.')[1] || '';
-        if (dec.length >= 2) return;
-        v += '0';
-      } else if (v.length <= 6) v += '00';
-      else return;
-    } else if (/^\d$/.test(key)) {
-      if (v.includes('.')) {
-        if ((v.split('.')[1] || '').length >= 2) return;
-        v += key;
-      } else {
-        if (v === '0') v = key;
-        else if (v.length >= 8) return;
-        else v += key;
-      }
-    } else return;
-    const next = sanitizeQuickAmount(v);
-    if (next === null) return;
-    ed.value = next;
-    const inp = $('#quickAmountInput'); if (inp) inp.value = next;
+    if (key === 'clear') {
+      v = ''; ed.fresh = false;
+    } else if (key === 'back') {
+      v = fresh ? '' : v.slice(0, -1); ed.fresh = false;
+    } else if (key === '+' || key === '-') {
+      if (fresh) { ed.fresh = false; if (!v) return; }
+      if (!v) return;
+      if (/[+\-]$/.test(v)) v = v.slice(0, -1) + key;
+      else if (v.endsWith('.')) v = v.slice(0, -1) + key;
+      else v = v + key;
+    } else {
+      if (fresh) { v = ''; ed.fresh = false; }
+      const m = v.match(/(\d*(?:\.\d*)?)$/);
+      let term = m ? m[1] : ''; const prefix = v.slice(0, v.length - term.length);
+      if (key === '.') {
+        if (term.includes('.')) return;
+        term = term === '' ? '0.' : term + '.';
+      } else if (key === '00') {
+        if (term.includes('.')) {
+          const dec = term.split('.')[1] || '';
+          if (dec.length >= 2) return;
+          term += '0';
+        } else if (term === '' || term === '0') { term = '0'; }
+        else if (term.length + 2 <= MAX_TERM_DIGITS) term += '00';
+        else return;
+      } else if (/^\d$/.test(key)) {
+        if (term.includes('.')) {
+          if ((term.split('.')[1] || '').length >= 2) return;
+          term += key;
+        } else if (term === '0' || term === '') { term = key; }
+        else if (term.length >= MAX_TERM_DIGITS) return;
+        else term += key;
+      } else return;
+      v = prefix + term;
+    }
+    ed.value = v;
+    const inp = $('#quickAmountInput'); if (inp) inp.value = v;
+    updateQuickCalc();
     const sheet = $('.qa-sheet'); if (sheet) { sheet.classList.remove('qa-bump'); void sheet.offsetWidth; sheet.classList.add('qa-bump'); }
+  }
+
+  function openQuickDate() {
+    const ed = ui.amountEdit; if (!ed) return;
+    ed.dateOpen = true; ed.calMonth = (ed.date || todayISO()).slice(0, 7);
+    renderQuickAmount();
+    requestAnimationFrame(() => revealQuickRow(ed.id));
+  }
+  function closeQuickDate() {
+    const ed = ui.amountEdit; if (!ed) return;
+    ed.dateOpen = false; renderQuickAmount();
+    const inp = $('#quickAmountInput'); if (inp) { try { inp.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+  }
+  function quickDatePick(ds) {
+    const ed = ui.amountEdit; if (!ed || !/^\d{4}-\d{2}-\d{2}$/.test(ds || '')) return;
+    ed.date = ds; ed.dateOpen = false;
+    renderQuickAmount();
+    revealQuickRow(ed.id);
+    const inp = $('#quickAmountInput'); if (inp) { try { inp.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+  }
+  function quickCalShift(delta) {
+    const ed = ui.amountEdit; if (!ed) return;
+    const p = String(ed.calMonth || ed.date).split('-').map(Number);
+    const d = new Date(p[0], p[1] - 1 + delta, 1);
+    ed.calMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    renderQuickAmount();
+  }
+  function quickDateToday() {
+    const ed = ui.amountEdit; if (!ed) return;
+    ed.date = todayISO(); ed.calMonth = ed.date.slice(0, 7); ed.dateOpen = false;
+    renderQuickAmount(); revealQuickRow(ed.id);
   }
 
   function cancelQuickAmount() {
@@ -222,22 +336,35 @@
 
   function confirmQuickAmount() {
     const ed = ui.amountEdit; if (!ed) return;
-    const amount = round2(Number(ed.value));
-    if (!Number.isFinite(amount) || amount <= 0) { toast('请输入大于 0 的金额', 'err'); const s = $('.qa-sheet'); if (s) { s.classList.remove('qa-shake'); void s.offsetWidth; s.classList.add('qa-shake'); } return; }
-    if (amount > 99999999) { toast('金额有点大，请检查一下', 'err'); return; }
+    if (ed.dateOpen) { closeQuickDate(); return; }
+    const ev = evaluateQuickExpr(ed.value);
+    if (ev.error) {
+      toast(ev.error, 'err');
+      const s = $('.qa-sheet'); if (s) { s.classList.remove('qa-shake'); void s.offsetWidth; s.classList.add('qa-shake'); }
+      return;
+    }
+    const amount = ev.amount;
     const t = state.transactions.find((x) => x.id === ed.id);
     const id = ed.id;
     if (!t) { cancelQuickAmount(); return; }
+    const newDate = /^\d{4}-\d{2}-\d{2}$/.test(ed.date || '') ? ed.date : t.date;
+    const hadOperator = /[+\-]/.test(ed.value);
+    const amountChanged = t.amount !== amount;
+    const dateChanged = t.date !== newDate;
     ui.amountEdit = null;
     document.body.classList.remove('quick-editing');
     const root = $('#quickAmountRoot'); if (root) root.innerHTML = '';
-    if (t.amount === amount) { refreshTransactions(); toast('金额没有变化'); return; }
+    if (!amountChanged && !dateChanged) { refreshTransactions(); toast(hadOperator ? '金额没有变化' : '金额没有变化'); return; }
     t.amount = amount;
+    t.date = newDate;
     commit();
-    refreshTransactions();
+    const monthChanged = monthOf(newDate) !== ui.month;
+    ui.month = monthOf(newDate);
+    if (monthChanged) render(); else refreshTransactions();
     const row = Array.from(document.querySelectorAll('.txn-item')).find((el) => el.dataset.id === id);
     if (row) { row.classList.add('amount-saved'); setTimeout(() => row.classList.remove('amount-saved'), 1100); }
-    toast(`金额已改为 ${money(amount)}`);
+    if (dateChanged || hadOperator) toast(`已保存：${money(amount)} · ${dateCN(newDate)}`);
+    else toast(`金额已改为 ${money(amount)}`);
   }
 
   /* ======================================================================
@@ -585,6 +712,12 @@
       case 'quick-amount': if (el.dataset.id) startQuickAmount(el.dataset.id); break;
       case 'quick-key': quickAmountKey(el.dataset.key); break;
       case 'quick-amount-cancel': cancelQuickAmount(); break;
+      case 'quick-date-open': openQuickDate(); break;
+      case 'quick-date-back': closeQuickDate(); break;
+      case 'quick-cal-prev': quickCalShift(-1); break;
+      case 'quick-cal-next': quickCalShift(1); break;
+      case 'quick-date-pick': quickDatePick(el.dataset.date); break;
+      case 'quick-date-today': quickDateToday(); break;
       case 'delete-transaction': {
         const id = el.dataset.id; const t = state.transactions.find((x) => x.id === id); if (!t) break;
         confirmDialog({ title: '删除这笔流水？', message: `将删除 <b>${esc(t.note || catById(t.categoryId)?.name || '这笔记录')}</b>（${money(t.amount)}，${esc(dateCN(t.date))}）。删除后不可恢复。`, confirmText: '删除', danger: true, action: () => { state.transactions = state.transactions.filter((x) => x.id !== id); commit(); closeModal(); render(); toast('流水已删除'); } });
@@ -682,12 +815,17 @@
   });
   document.addEventListener('keydown', (e) => {
     if (ui.amountEdit) {
+      if (ui.amountEdit.dateOpen) {
+        if (e.key === 'Escape') { e.preventDefault(); closeQuickDate(); return; }
+        return;
+      }
       if (e.key === 'Escape') { e.preventDefault(); cancelQuickAmount(); return; }
       if (e.key === 'Enter') { e.preventDefault(); confirmQuickAmount(); return; }
       if (e.key === 'Backspace') { e.preventDefault(); quickAmountKey('back'); return; }
       if (e.key === 'Delete') { e.preventDefault(); quickAmountKey('clear'); return; }
       if (/^\d$/.test(e.key)) { e.preventDefault(); quickAmountKey(e.key); return; }
       if (e.key === '.' || e.key === ',') { e.preventDefault(); quickAmountKey('.'); return; }
+      if (e.key === '+' || e.key === '-') { e.preventDefault(); quickAmountKey(e.key); return; }
       return;
     }
     const tag = (e.target.tagName || '').toLowerCase();

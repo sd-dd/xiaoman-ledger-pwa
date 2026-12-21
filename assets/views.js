@@ -222,7 +222,7 @@
         <select class="select" id="txnFilterAccount" aria-label="按账户筛选"><option value="all">全部账户</option>${X.getState().accounts.map((a) => `<option value="${esc(a.id)}" ${ui.txnAccount === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>
         <select class="select" id="txnFilterCategory" aria-label="按分类筛选"><option value="all">全部分类</option><option value="__none__" ${ui.txnCategory === '__none__' ? 'selected' : ''}>转账 / 未分类</option>${catOptions.map((c) => `<option value="${esc(c.id)}" ${ui.txnCategory === c.id ? 'selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}</select>
       </div>
-      <div class="quick-tip" aria-hidden="true"><svg><use href="#i-edit"></use></svg><span>小技巧：点流水金额可以直接改数，不用打开整笔流水</span></div>
+      <div class="quick-tip" aria-hidden="true"><svg><use href="#i-edit"></use></svg><span>小技巧：点流水金额可以直接改数，还能算加减、改日期，不用打开整笔流水</span></div>
       <div id="txnListWrap">${txnGroupsHTML(list, ui)}</div>`;
   }
 
