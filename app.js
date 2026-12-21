@@ -167,7 +167,7 @@
         </div>
         <p class="qa-note">直接输入新金额，点「完成」保存；点空白处也可以取消。</p>
         <div class="qa-keys" role="group" aria-label="金额数字键盘">${keyHTML}</div>
-        <div class="qa-foot"><span>原金额 ¥${money(t.amount)}</span><span class="qa-kbd">键盘：Enter 完成 · Esc 取消</span></div>
+        <div class="qa-foot"><span>原金额 ${money(t.amount)}</span><span class="qa-kbd">键盘：Enter 完成 · Esc 取消</span></div>
       </section>
     </div>`;
   }
@@ -237,7 +237,7 @@
     refreshTransactions();
     const row = Array.from(document.querySelectorAll('.txn-item')).find((el) => el.dataset.id === id);
     if (row) { row.classList.add('amount-saved'); setTimeout(() => row.classList.remove('amount-saved'), 1100); }
-    toast(`金额已改为 ¥${money(amount)}`);
+    toast(`金额已改为 ${money(amount)}`);
   }
 
   /* ======================================================================
