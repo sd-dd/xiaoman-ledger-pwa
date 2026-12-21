@@ -85,13 +85,12 @@
         <div class="topbar-actions">
           <div class="month-switcher" id="monthSwitcher">
             <button class="icon-btn soft" data-action="month-prev" aria-label="上个月"><svg><use href="#i-left"></use></svg></button>
-            <label class="month-label" for="monthPicker">
+            <button type="button" class="month-label" id="monthLabelBtn" data-action="open-period-picker" aria-label="选择年份、月份或日期" title="点这里按年 / 按月 / 按日查看">
               <svg><use href="#i-calendar"></use></svg>
               <span id="monthLabel">2026年12月</span>
-              <input type="month" id="monthPicker" aria-label="选择月份">
-            </label>
+            </button>
             <button class="icon-btn soft" data-action="month-next" aria-label="下个月"><svg><use href="#i-right"></use></svg></button>
-            <button class="pill-btn soft" data-action="month-today">本月</button>
+            <button class="pill-btn soft" id="periodNowBtn" data-action="month-today">本月</button>
           </div>
           <button class="btn primary" data-action="add-transaction"><svg><use href="#i-plus"></use></svg><span>记一笔</span></button>
         </div>

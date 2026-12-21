@@ -1,6 +1,6 @@
 /* 小满账本 — service worker：让手机主屏幕上的账本离线也能打开。
    只在 https / localhost 下生效；file:// 直接打开时不会注册。 */
-const CACHE = 'xiaoman-shell-v1.5';
+const CACHE = 'xiaoman-shell-v1.6';
 const SHELL = [
   './',
   './index.html',

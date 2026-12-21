@@ -19,6 +19,7 @@
     txnType: 'all', txnAccount: 'all', txnCategory: 'all', txnQuery: '',
     editingTxnId: null, txnDraft: null, editingAccountId: null, accountDraft: null,
     categoryDraft: null, pendingConfirm: null, pendingImport: null, pendingWechat: null, amountEdit: null,
+    periodMode: 'month', day: null, periodPicker: null,
   };
   function commit() { state = X.getState(); X.saveState(); }
   function replaceState(next) { state = next; X.setState(state); X.saveState(); }
@@ -53,7 +54,7 @@
   function closeModal() {
     const root = $('#modalRoot'); root.hidden = true; root.innerHTML = ''; document.body.style.overflow = '';
     ui.editingTxnId = null; ui.txnDraft = null; ui.editingAccountId = null; ui.accountDraft = null;
-    ui.categoryDraft = null; ui.pendingConfirm = null; ui.pendingImport = null; ui.pendingWechat = null;
+    ui.categoryDraft = null; ui.pendingConfirm = null; ui.pendingImport = null; ui.pendingWechat = null; ui.periodPicker = null;
   }
   function confirmDialog({ title, message, confirmText = '确认', cancelText = '再想想', danger = false, action }) {
     ui.pendingConfirm = action;
@@ -79,8 +80,14 @@
     $('#pageTitle').textContent = meta.title;
     $$('.nav-item[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === ui.view));
     $('#monthSwitcher').style.display = MONTH_VIEWS.has(ui.view) ? '' : 'none';
-    $('#monthLabel').textContent = monthLabel(ui.month);
-    $('#monthPicker').value = ui.month;
+    const pmNow = periodModeNow();
+    $('#monthLabel').textContent = periodLabelNow();
+    const nowBtn = $('#periodNowBtn');
+    if (nowBtn) nowBtn.textContent = pmNow === 'year' ? '今年' : pmNow === 'day' ? '今天' : '本月';
+    const prevBtn = $('[data-action="month-prev"]'); const nextBtn = $('[data-action="month-next"]');
+    if (prevBtn) prevBtn.setAttribute('aria-label', pmNow === 'year' ? '上一年' : pmNow === 'day' ? '前一天' : '上个月');
+    if (nextBtn) nextBtn.setAttribute('aria-label', pmNow === 'year' ? '下一年' : pmNow === 'day' ? '后一天' : '下个月');
+    const msw = $('#monthSwitcher'); if (msw) msw.classList.toggle('long-label', pmNow !== 'month');
     $('#demoBanner').hidden = !state.meta.demo;
     const root = $('#viewRoot');
     let html = '';
@@ -96,8 +103,180 @@
     root.style.animation = 'none'; void root.offsetWidth; root.style.animation = '';
     if (ui.view === 'transactions') { const s = $('#txnSearch'); if (s) s.value = ui.txnQuery; }
   }
-  function go(view) { if (ui.amountEdit) cancelQuickAmount(); if (!VIEW_META[view]) return; ui.view = view; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
-  function setMonth(ym) { if (!/^\d{4}-\d{2}$/.test(ym || '')) return; if (ui.amountEdit) cancelQuickAmount(); ui.month = ym; render(); }
+  function go(view) {
+    if (ui.amountEdit) cancelQuickAmount();
+    if (!VIEW_META[view]) return;
+    if (view !== 'transactions' && ui.periodMode !== 'month') {
+      if (ui.periodMode === 'day' && ui.day) ui.month = ui.day.slice(0, 7);
+      ui.periodMode = 'month'; ui.day = null;
+    }
+    ui.view = view; render(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  function setMonth(ym) {
+    if (!/^\d{4}-\d{2}$/.test(ym || '')) return;
+    if (ui.amountEdit) cancelQuickAmount();
+    ui.month = ym; ui.periodMode = 'month'; ui.day = null; render();
+  }
+
+  /* ======================================================================
+     PERIOD NAVIGATION — 流水 can be browsed by year / month / day
+     ====================================================================== */
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function addDaysISO(iso, delta) {
+    const [y, m, d] = iso.split('-').map(Number);
+    const dt = new Date(y, m - 1, d + delta);
+    return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+  }
+  function periodModeNow() { return (ui.view === 'transactions' && ui.periodMode) ? ui.periodMode : 'month'; }
+  function periodLabelNow() {
+    const mode = periodModeNow();
+    if (mode === 'year') return `${ui.month.slice(0, 4)}年`;
+    if (mode === 'day') {
+      const p = (ui.day || todayISO()).split('-').map(Number);
+      return `${p[0]}年${p[1]}月${p[2]}日`;
+    }
+    return monthLabel(ui.month);
+  }
+  function shiftPeriod(delta) {
+    if (ui.amountEdit) cancelQuickAmount();
+    const mode = periodModeNow();
+    if (mode === 'year') {
+      const y = Number(ui.month.slice(0, 4)) + delta;
+      if (y < 1970 || y > 2100) return;
+      ui.month = `${y}-${ui.month.slice(5, 7)}`; render();
+    } else if (mode === 'day') {
+      const d = addDaysISO(ui.day || todayISO(), delta);
+      ui.day = d; ui.month = d.slice(0, 7); render();
+    } else setMonth(addMonths(ui.month, delta));
+  }
+  function periodNow() {
+    if (ui.amountEdit) cancelQuickAmount();
+    const mode = periodModeNow();
+    if (mode === 'year') { ui.month = currentMonth(); render(); }
+    else if (mode === 'day') { const t = todayISO(); ui.day = t; ui.month = t.slice(0, 7); render(); }
+    else setMonth(currentMonth());
+  }
+  function anchorDayForPeriod() {
+    const today = todayISO();
+    if (ui.periodMode === 'day' && ui.day) return ui.day;
+    if (today.slice(0, 7) === ui.month) return today;
+    const dates = state.transactions
+      .filter((t) => t.date.slice(0, 4) === ui.month.slice(0, 4))
+      .map((t) => t.date).sort();
+    return dates.length ? dates[dates.length - 1] : `${ui.month}-01`;
+  }
+
+  function openPeriodPicker() {
+    if (ui.amountEdit) cancelQuickAmount();
+    const allow = ui.view === 'transactions';
+    const y = Number(ui.month.slice(0, 4)), m = Number(ui.month.slice(5, 7));
+    const anchorDay = anchorDayForPeriod();
+    ui.periodPicker = {
+      mode: allow ? (ui.periodMode || 'month') : 'month',
+      year: y, month: m, day: anchorDay, listStart: y - 5,
+    };
+    renderPeriodPicker();
+  }
+
+  function setPeriodTab(mode) {
+    const pp = ui.periodPicker; if (!pp) return;
+    if (mode === 'day') {
+      const p = (pp.day || todayISO()).split('-').map(Number);
+      pp.year = p[0]; pp.month = p[1];
+    }
+    if (mode === 'year') pp.listStart = pp.year - 5;
+    pp.mode = mode;
+    renderPeriodPicker();
+  }
+  function periodYearRange(dir) {
+    const pp = ui.periodPicker; if (!pp) return;
+    pp.listStart = Math.max(1970, Math.min(2100, pp.listStart + dir * 12));
+    renderPeriodPicker();
+  }
+  function periodCalShift(unit, dir) {
+    const pp = ui.periodPicker; if (!pp) return;
+    if (unit === 'year') {
+      pp.year = Math.max(1970, Math.min(2100, pp.year + dir));
+    } else {
+      let y = pp.year, m = pp.month + dir;
+      if (m < 1) { m = 12; y -= 1; }
+      if (m > 12) { m = 1; y += 1; }
+      if (y < 1970 || y > 2100) return;
+      pp.year = y; pp.month = m;
+    }
+    renderPeriodPicker();
+  }
+  function applyPeriod(mode, val) {
+    if (mode === 'year') {
+      const y = Number(val);
+      if (!Number.isFinite(y)) return;
+      ui.periodMode = 'year'; ui.month = `${y}-${ui.month.slice(5, 7)}`;
+    } else if (mode === 'day') {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(val || '')) return;
+      ui.periodMode = 'day'; ui.day = val; ui.month = val.slice(0, 7);
+    } else {
+      if (!/^\d{4}-\d{2}$/.test(val || '')) return;
+      ui.periodMode = 'month'; ui.month = val; ui.day = null;
+    }
+    closeModal(); render();
+    try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { /* ignore */ }
+  }
+  function periodGotoToday() {
+    closeModal();
+    if (ui.view === 'transactions') {
+      const t = todayISO(); ui.periodMode = 'day'; ui.day = t; ui.month = t.slice(0, 7); render();
+    } else {
+      ui.periodMode = 'month'; ui.day = null; ui.month = currentMonth(); render();
+    }
+  }
+
+  function renderPeriodPicker() {
+    const pp = ui.periodPicker; if (!pp) return;
+    const allow = ui.view === 'transactions';
+    const tabs = allow
+      ? `<div class="period-tabs" role="tablist" aria-label="查看粒度">${[['year', '按年'], ['month', '按月'], ['day', '按日']].map(([m, l]) => `<button type="button" role="tab" aria-selected="${pp.mode === m}" class="period-tab${pp.mode === m ? ' active' : ''}" data-action="period-tab" data-mode="${m}">${l}</button>`).join('')}</div>`
+      : `<div class="period-hintline"><svg><use href="#i-calendar"></use></svg><span>当前页面按月查看；要按年、按日看流水，请到「流水」页。</span></div>`;
+    let content = '';
+    if (pp.mode === 'year') {
+      const curYear = Number(ui.month.slice(0, 4));
+      const activeYear = periodModeNow() === 'year' ? curYear : null;
+      const years = [];
+      for (let y = pp.listStart; y < pp.listStart + 12; y++) years.push(y);
+      content = `<div class="pp-navrow"><button type="button" class="pp-arrow" data-action="period-year-range" data-dir="-1" aria-label="更早的年份">‹</button><b class="pp-title">${pp.listStart} — ${pp.listStart + 11} 年</b><button type="button" class="pp-arrow" data-action="period-year-range" data-dir="1" aria-label="更晚的年份">›</button></div>
+        <div class="pp-yeargrid">${years.map((y) => `<button type="button" class="pp-year${activeYear === y ? ' selected' : ''}" data-action="period-pick-year" data-year="${y}">${y}<small>年</small></button>`).join('')}</div>
+        <p class="pp-note">选一年，查看这一年的全部流水与收支合计。</p>`;
+    } else if (pp.mode === 'month') {
+      const activeMonth = periodModeNow() === 'month' ? ui.month : null;
+      const cells = Array.from({ length: 12 }, (_, i) => i + 1).map((mm) => {
+        const val = `${pp.year}-${pad2(mm)}`;
+        return `<button type="button" class="pp-month${activeMonth === val ? ' selected' : ''}" data-action="period-pick-month" data-year="${pp.year}" data-month="${mm}">${mm}<small>月</small></button>`;
+      }).join('');
+      content = `<div class="pp-navrow"><button type="button" class="pp-arrow" data-action="period-cal-shift" data-unit="year" data-dir="-1" aria-label="上一年">‹</button><b class="pp-title">${pp.year} 年</b><button type="button" class="pp-arrow" data-action="period-cal-shift" data-unit="year" data-dir="1" aria-label="下一年">›</button></div>
+        <div class="pp-monthgrid">${cells}</div>
+        <p class="pp-note">选一个月，查看这个月的全部流水与收支合计。</p>`;
+    } else {
+      const y = pp.year, m = pp.month;
+      const offset = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+      const days = new Date(y, m, 0).getDate();
+      const today = todayISO();
+      const curDate = periodModeNow() === 'day' ? ui.day : null;
+      const cells = [];
+      for (let i = 0; i < offset; i++) cells.push('<span class="qa-cal-empty" aria-hidden="true"></span>');
+      for (let d = 1; d <= days; d++) {
+        const ds = `${y}-${pad2(m)}-${pad2(d)}`;
+        const cls = ['qa-cal-day', ds === curDate ? 'selected' : '', ds === today ? 'today' : ''].filter(Boolean).join(' ');
+        cells.push(`<button type="button" class="${cls}" data-action="period-pick-day" data-date="${ds}" aria-label="${y}年${m}月${d}日${ds === curDate ? '（已选）' : ''}">${d}</button>`);
+      }
+      while (cells.length < 42) cells.push('<span class="qa-cal-empty" aria-hidden="true"></span>');
+      content = `<div class="pp-navrow"><button type="button" class="pp-arrow" data-action="period-cal-shift" data-unit="month" data-dir="-1" aria-label="上个月">‹</button><b class="pp-title">${y} 年 ${m} 月</b><button type="button" class="pp-arrow" data-action="period-cal-shift" data-unit="month" data-dir="1" aria-label="下个月">›</button></div>
+        <div class="qa-cal-week pp-cal-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+        <div class="qa-cal-grid pp-cal-grid">${cells.join('')}</div>
+        <p class="pp-note">选一天，只看这一天的流水；点箭头可切换月份。</p>`;
+    }
+    const body = `<div class="modal-body pp-body">${tabs}${content}</div>`;
+    const foot = `<div class="modal-foot"><button type="button" class="text-btn dark" data-action="period-goto-today">回到今天</button><div class="right"><button type="button" class="btn ghost" data-action="close-modal">取消</button></div></div>`;
+    openModal(modalShell('选择时间范围', allow ? '流水可以按年、按月、按日查看' : '「概览 / 统计 / 预算」按月查看', body, foot), {});
+  }
 
   function refreshTransactions() {
     const list = V.filteredTxns(ui);
@@ -358,9 +537,16 @@
     t.amount = amount;
     t.date = newDate;
     commit();
+    const mode = periodModeNow();
+    const oldYear = ui.month.slice(0, 4); const oldDay = ui.day;
     const monthChanged = monthOf(newDate) !== ui.month;
     ui.month = monthOf(newDate);
-    if (monthChanged) render(); else refreshTransactions();
+    if (mode === 'day') ui.day = newDate;
+    let needFull = false;
+    if (mode === 'month') needFull = monthChanged;
+    else if (mode === 'year') needFull = newDate.slice(0, 4) !== oldYear;
+    else if (mode === 'day') needFull = newDate !== oldDay || monthChanged;
+    if (needFull) render(); else refreshTransactions();
     const row = Array.from(document.querySelectorAll('.txn-item')).find((el) => el.dataset.id === id);
     if (row) { row.classList.add('amount-saved'); setTimeout(() => row.classList.remove('amount-saved'), 1100); }
     if (dateChanged || hadOperator) toast(`已保存：${money(amount)} · ${dateCN(newDate)}`);
@@ -441,7 +627,11 @@
       state.transactions.unshift({ id: uid('txn'), ...base, createdAt: new Date().toISOString() });
       toast(startedFresh ? '示例已清空，第一笔已记下' : (base.type === 'transfer' ? '转账已记下' : '记好了，又清楚了一笔'));
     }
-    commit(); ui.month = monthOf(base.date); closeModal(); render();
+    commit();
+    const pm = periodModeNow();
+    ui.month = monthOf(base.date);
+    if (pm === 'day') ui.day = base.date;
+    closeModal(); render();
   }
 
   /* ======================================================================
@@ -590,7 +780,7 @@
         }
         if (!added) { toast('没有可导入的有效行，请确认是导出的 CSV 格式', 'err'); return; }
         confirmDialog({ title: '导入流水 CSV', message: `${wasDemo ? '当前为示例数据，将先清空示例，再' : ''}识别到 <b>${added}</b> 笔流水，将<b>追加</b>到账本${skipped ? `（另有 ${skipped} 行无效已跳过）` : ''}。`, confirmText: wasDemo ? '清空示例并导入' : '追加导入', action: () => {
-          next.transactions.push(...newTxns); next.meta.demo = false; replaceState(next); ui.view = 'transactions'; ui.month = newTxns[0]?.date.slice(0, 7) || ui.month; closeModal(); render(); toast(`已导入 ${added} 笔流水`);
+    next.transactions.push(...newTxns); next.meta.demo = false; replaceState(next); ui.view = 'transactions'; ui.periodMode = 'month'; ui.day = null; ui.month = newTxns[0]?.date.slice(0, 7) || ui.month; closeModal(); render(); toast(`已导入 ${added} 笔流水`);
         } });
       } catch (e) { console.error(e); toast('CSV 解析失败，请检查文件格式', 'err'); }
     };
@@ -678,7 +868,7 @@
     state.meta.demo = false;
     commit();
     const latestMonth = res.items.map((x) => x.date.slice(0, 7)).sort().pop() || ui.month;
-    ui.view = 'transactions'; ui.month = latestMonth; ui.txnType = 'all'; ui.txnAccount = 'all'; ui.txnCategory = 'all'; ui.txnQuery = '';
+    ui.view = 'transactions'; ui.periodMode = 'month'; ui.day = null; ui.month = latestMonth; ui.txnType = 'all'; ui.txnAccount = 'all'; ui.txnCategory = 'all'; ui.txnQuery = '';
     closeModal(); render(); toast(`已导入 ${newTxns.length} 笔微信账单`);
   }
   function openWechatHelp() {
@@ -723,9 +913,17 @@
         confirmDialog({ title: '删除这笔流水？', message: `将删除 <b>${esc(t.note || catById(t.categoryId)?.name || '这笔记录')}</b>（${money(t.amount)}，${esc(dateCN(t.date))}）。删除后不可恢复。`, confirmText: '删除', danger: true, action: () => { state.transactions = state.transactions.filter((x) => x.id !== id); commit(); closeModal(); render(); toast('流水已删除'); } });
         break;
       }
-      case 'month-prev': setMonth(addMonths(ui.month, -1)); break;
-      case 'month-next': setMonth(addMonths(ui.month, 1)); break;
-      case 'month-today': setMonth(currentMonth()); break;
+      case 'month-prev': shiftPeriod(-1); break;
+      case 'month-next': shiftPeriod(1); break;
+      case 'month-today': periodNow(); break;
+      case 'open-period-picker': openPeriodPicker(); break;
+      case 'period-tab': setPeriodTab(el.dataset.mode); break;
+      case 'period-year-range': periodYearRange(Number(el.dataset.dir)); break;
+      case 'period-cal-shift': periodCalShift(el.dataset.unit, Number(el.dataset.dir)); break;
+      case 'period-pick-year': applyPeriod('year', Number(el.dataset.year)); break;
+      case 'period-pick-month': applyPeriod('month', `${el.dataset.year}-${String(el.dataset.month).padStart(2, '0')}`); break;
+      case 'period-pick-day': applyPeriod('day', el.dataset.date); break;
+      case 'period-goto-today': periodGotoToday(); break;
       case 'clear-demo': confirmDialog({ title: '清空示例数据，开始记账', message: '示例流水、示例预算和示例账户期初都会清空；分类会保留。你的真实账本将从零开始。', confirmText: '清空示例', danger: true, action: () => { replaceState(X.blankState()); closeModal(); render(); toast('示例已清空，从第一笔开始吧'); } }); break;
       case 'clear-all': confirmDialog({ title: '清空所有流水？', message: '将删除全部流水，并把账户与预算重置为空。分类保留。建议先导出备份。', confirmText: '全部清空', danger: true, action: () => { replaceState(X.blankState()); closeModal(); render(); toast('已清空'); } }); break;
       case 'load-demo': confirmDialog({ title: '载入示例数据？', message: '当前账本会被示例数据替换。如果里面有自己的记录，请先导出备份。', confirmText: '载入示例', danger: true, action: () => { replaceState(X.seedState()); ui.view = 'dashboard'; closeModal(); render(); toast('示例数据已载入'); } }); break;
@@ -801,7 +999,6 @@
   });
   document.addEventListener('change', (e) => {
     const t = e.target;
-    if (t.id === 'monthPicker') { setMonth(t.value); return; }
     if (t.id === 'txnFilterAccount') { ui.txnAccount = t.value; refreshTransactions(); return; }
     if (t.id === 'txnFilterCategory') { ui.txnCategory = t.value; refreshTransactions(); return; }
     if (t.id === 'fileJson') { if (t.files && t.files[0]) handleJsonFile(t.files[0]); t.value = ''; return; }

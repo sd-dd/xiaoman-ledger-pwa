@@ -154,8 +154,11 @@
   /* ---------- transactions ---------- */
   function filteredTxns(ui) {
     const q = (ui.txnQuery || '').trim().toLowerCase();
+    const pm = ui.periodMode || 'month';
     return X.getState().transactions.filter((t) => {
-      if (X.monthOf(t.date) !== ui.month) return false;
+      if (pm === 'year') { if (t.date.slice(0, 4) !== ui.month.slice(0, 4)) return false; }
+      else if (pm === 'day') { if (t.date !== (ui.day || '')) return false; }
+      else if (X.monthOf(t.date) !== ui.month) return false;
       if (ui.txnType !== 'all' && t.type !== ui.txnType) return false;
       if (ui.txnAccount !== 'all' && t.accountId !== ui.txnAccount && t.toAccountId !== ui.txnAccount) return false;
       if (ui.txnCategory !== 'all') {
@@ -198,7 +201,8 @@
   function txnGroupsHTML(list, ui) {
     if (!list.length) {
       const filtered = ui.txnType !== 'all' || ui.txnAccount !== 'all' || ui.txnCategory !== 'all' || (ui.txnQuery || '').trim();
-      return `<div class="card"><div class="empty-state"><div class="empty-ic"><svg><use href="#i-${filtered ? 'search' : 'list'}"></use></svg></div><h3>${filtered ? '没有找到匹配的流水' : '这个月还没有流水'}</h3><p>${filtered ? '换个关键词或清空筛选试试。' : '从一杯咖啡开始，把今天记下来。'}</p>${filtered ? '<button class="btn ghost sm" data-action="reset-txn-filters">清空筛选</button>' : '<button class="btn primary sm" data-action="add-transaction"><svg><use href="#i-plus"></use></svg>记一笔</button>'}</div></div>`;
+      const periodName = ui.periodMode === 'year' ? '这一年' : ui.periodMode === 'day' ? '这一天' : '这个月';
+      return `<div class="card"><div class="empty-state"><div class="empty-ic"><svg><use href="#i-${filtered ? 'search' : 'list'}"></use></svg></div><h3>${filtered ? '没有找到匹配的流水' : `${periodName}还没有流水`}</h3><p>${filtered ? '换个关键词或清空筛选试试。' : '从一杯咖啡开始，把今天记下来。'}</p>${filtered ? '<button class="btn ghost sm" data-action="reset-txn-filters">清空筛选</button>' : '<button class="btn primary sm" data-action="add-transaction"><svg><use href="#i-plus"></use></svg>记一笔</button>'}</div></div>`;
     }
     const groups = new Map();
     for (const t of list) { if (!groups.has(t.date)) groups.set(t.date, []); groups.get(t.date).push(t); }

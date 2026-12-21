@@ -663,6 +663,40 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 @keyframes qaInMobile { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 @keyframes qaShakeMobile { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-7px); } 75% { transform: translateX(7px); } }
 
+/* ---------- Period picker: year / month / day ---------- */
+.month-label { border: 0; background: transparent; font-family: inherit; color: inherit; }
+.month-switcher.long-label .month-label { font-size: 12.2px; padding: 3px 7px; gap: 5px; }
+.period-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 14px; }
+.period-tab { border: 0; background: transparent; border-radius: 10px; padding: 9px 6px; font-size: 13px; font-weight: 600; color: var(--muted); transition: background .15s, color .15s, box-shadow .15s; }
+.period-tab:hover { color: var(--ink); }
+.period-tab.active { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
+.period-hintline { display: flex; align-items: center; gap: 7px; margin: 0 0 12px; padding: 9px 11px; border-radius: 11px; background: var(--surface-2); color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+.period-hintline svg { width: 15px; height: 15px; color: var(--gold); flex: 0 0 auto; }
+.pp-navrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 0 10px; }
+.pp-title { font-family: var(--serif); font-size: 18px; color: var(--ink); letter-spacing: .02em; }
+.pp-arrow { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-soft); font-size: 23px; line-height: 1; display: flex; align-items: center; justify-content: center; padding: 0 0 2px; }
+.pp-arrow:hover { background: var(--gold-soft); }
+.pp-yeargrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.pp-monthgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.pp-year, .pp-month { height: 50px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface-2); color: var(--ink); font-family: var(--serif); font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; display: flex; align-items: baseline; justify-content: center; gap: 2px; padding: 0; transition: background .12s, transform .08s; }
+.pp-year small, .pp-month small { font-family: var(--sans); font-size: 10px; font-weight: 500; color: var(--muted); }
+.pp-year:hover, .pp-month:hover { background: var(--gold-soft); }
+.pp-year:active, .pp-month:active { transform: scale(.97); }
+.pp-year.selected, .pp-month.selected { background: var(--pine); border-color: var(--pine); color: #fff8ea; box-shadow: 0 10px 20px -12px rgba(24, 58, 50, .6); }
+.pp-year.selected small, .pp-month.selected small { color: var(--gold-soft); }
+.pp-cal-grid { grid-auto-rows: 40px; gap: 4px; margin-bottom: 2px; }
+.pp-cal-week { margin-bottom: 5px; }
+.pp-note { margin: 11px 2px 0; color: var(--muted); font-size: 11.3px; line-height: 1.5; }
+.pp-body { padding-top: 16px; }
+.pp-body .qa-cal-day { font-size: 14px; }
+@media (max-width: 720px) {
+  .month-switcher.long-label .month-label { font-size: 11.5px; padding: 3px 5px; gap: 4px; }
+  .pp-title { font-size: 17px; }
+  .pp-year, .pp-month { height: 46px; font-size: 18px; }
+  .pp-cal-grid { grid-auto-rows: 38px; }
+  .pp-body .qa-cal-day { font-size: 13px; }
+}
+
 @media print {
   .sidebar, .topbar-actions, .mobile-nav, .demo-banner { display: none !important; }
   .app-shell { display: block; }
