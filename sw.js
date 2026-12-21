@@ -1,6 +1,6 @@
 /* 小满账本 — service worker：让手机主屏幕上的账本离线也能打开。
    只在 https / localhost 下生效；file:// 直接打开时不会注册。 */
-const CACHE = 'xiaoman-shell-v1.6';
+const CACHE = 'xiaoman-shell-v1.7';
 const SHELL = [
   './',
   './index.html',
@@ -19,7 +19,9 @@ const SHELL = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE)
-      .then((cache) => cache.addAll(SHELL))
+      // cache:'reload' bypasses the HTTP cache so an already-installed app
+      // really receives the new JS/CSS when a new service worker is installed.
+      .then((cache) => cache.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))))
       .then(() => self.skipWaiting())
   );
 });

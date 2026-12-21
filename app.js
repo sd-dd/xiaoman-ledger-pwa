@@ -1050,6 +1050,13 @@
       swRefreshing = true;
       setTimeout(() => { try { location.reload(); } catch (e) { /* ignore */ } }, 160);
     });
+    // 从后台切回 / 从主屏幕图标回到前台时，主动向服务器检查一次新版本。
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      navigator.serviceWorker.getRegistration()
+        .then((reg) => { if (reg) reg.update(); })
+        .catch(() => {});
+    });
   }
 
   /* boot */
